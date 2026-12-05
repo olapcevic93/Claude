@@ -1,210 +1,209 @@
----
-name: "iwg-technical-design"
-description: "Proposes a D365FO/FinOps technical solution design in chat from a requirement given as text, a Confluence (regusit.atlassian.net, space IE) or Jira link, or an uploaded document - always confirms the requirement/FDD and custom model with the user, and checks existing customizations in K:\\AosService\\PackagesLocalDirectory to suggest IWG Application Foundation (iwg) or ProCust FO (pro) per object. Never creates Azure DevOps work items. Trigger on FDD, D365FO, FinOps, AOT, or solution/technical design requests."
----
+# D365 F&O / X++ best practices and naming conventions
 
-# IWG Technical Design (D365FO / FinOps)
+Applies to every new or changed object in a custom model.
+- **When writing code:** follow every rule.
+- **When reviewing code:** use the rules as a checklist; report only items that apply to the change.
 
-## What this skill does
+## Contents
+0. Placeholders
+1. General naming rules
+2. Object naming
+3. Boolean fields
+4. Extensibility and extensions
+5. Labels
+6. Tables and data model
+7. Forms and UI
+8. Data access and performance
+9. Transactions and error handling
+10. Security
+11. Batch, integration and SysOperation
+12. Code quality
+13. Projects, path length and PR hygiene
+14. Reference model
 
-Take a D365FO/FinOps requirement - text pasted in the chat, a Confluence FDD or Jira link, an uploaded document (FDD, transcript, spec), or a slice of one - and **propose a technical solution design directly in the chat**. The design names real AOT objects (tables, classes, extensions, forms, entities, labels), accounts for what's already customized in the confirmed model on disk, and lays out the technical flow as plain-language pseudocode.
+## 0. Placeholders
 
-The output of this skill is the design itself, in the conversation. It is also the input the `iwg-fo-codegen` skill reads later, so keep the structure consistent (see step 7).
+| Placeholder | Meaning | Example (PeopleCert) |
+|---|---|---|
+| `{Model}` | Custom model name. All work for the client goes in this model. | `PeopleCert` |
+| `{Prefix}` | Object prefix of that model (for example `PC`, `IWG`, `PRO`). | `PC` |
+| `{LabelFile}` | Label file ID of that model. | `PeopleCert` |
 
-**Hard rules, no exceptions:**
+1. Take the values from the target model's descriptor (`Metadata\{Model}\Descriptor\{Model}.xml`) and existing objects in the model.
+2. If the model or prefix is unknown or ambiguous, ask the user before creating objects.
+3. Examples below use `PeopleCert` / `PC`. Substitute the real values.
+4. Review: flag objects without the prefix and objects placed in the wrong model.
 
-1. **Never create or update work items.** No User Story, Task, Feature, comment, or link in Azure DevOps - and nothing written to Confluence or Jira. The user wants to review the design in chat; creating items would bypass that review. If the user later asks for work items, that is a separate, explicit request.
-2. **Never write X++ code.** Not in the design, not as an example, not "to be clear." The technical flow is a numbered list of plain-English steps that names real classes/methods as identifiers - no braces, semicolons, method signatures, or attribute syntax. Code is the codegen skill's job, after the design is agreed.
-3. **Always confirm the requirement source (FDD) and the custom model with the user** before designing. Suggest the model from where the objects already live (step 4), but the user confirms it - never carry one over silently from an earlier requirement.
-4. **The AOS metadata path is fixed:** `K:\AosService\PackagesLocalDirectory`. Always use it - don't ask the user for a path and don't suggest alternatives. It's where the models live and where existing customizations are checked.
+## 1. General naming rules
 
-## Toolset
-
-**Confluence & Jira (Atlassian, read-only)** - load via ToolSearch if deferred (`mcp__Atlassian__*` or `mcp__Atlassian_Rovo__*`):
-
-- Site `https://regusit.atlassian.net/`, FDDs in the Confluence space with key **IE**.
-- `searchConfluenceUsingCql`, `getPagesInConfluenceSpace` - find candidate FDD pages.
-- `getConfluencePage` - read a Confluence FDD in full.
-- `getJiraIssue`, `getJiraIssueRemoteIssueLinks` - read a Jira requirement and its linked pages.
-
-**Local AOS metadata (the user's computer)** - `mcp__remote-devices__device_bash`, `device_list_dir`:
-
-- Root: `K:\AosService\PackagesLocalDirectory`.
-- Layout: `<Package>\Descriptor\<Model>.xml` describes each model; a model's objects sit in `<Package>\<Model>\AxTable\`, `AxTableExtension\`, `AxClass\`, `AxForm\`, `AxFormExtension\`, `AxDataEntityView\`, `AxEnum\`, `AxEdt\`, `AxLabelFile\`, `AxSecurityPrivilege\`, `AxSecurityDuty\`, `AxSecurityRole\`, etc. One XML file per object.
-- Search and read on the device (grep/find/list) - don't stage metadata files into the cloud just to read them.
-- If the computer isn't reachable, say so, continue with the design, and mark every "already customized?" judgement as "verify in model".
-
-**Azure DevOps (read-only, optional)** - only if the user supplies a Feature URL/ID: `wit_work_item` (`get`) to read its Fit/Gap analysis. Never call any `*_write` tool.
-
-**FinOps metadata MCP (optional)** - if one is connected, use it to verify standard object names. Never guess a standard name; if unverifiable, say "verify exact name in target environment".
-
-## Workflow
-
-### 1. Get and confirm the requirement source
-
-The requirement can arrive in any of these forms - accept whichever the user gives:
-
-- **Text in the message** - a requirement description pasted into the chat. Use it as-is.
-- **Confluence link** - read it with `getConfluencePage`.
-- **Jira link or issue key** (e.g. `IE-123`) - read it with `getJiraIssue`; also follow any linked Confluence FDD in its description or remote links (`getJiraIssueRemoteIssueLinks`).
-- **A document** - an uploaded file (.docx, .pdf, .md, .txt, .xlsx) or a file in a connected folder. Read it with the matching skill (docx/pdf/xlsx) when text extraction needs it.
-- **Only a topic, no source** - search Confluence space **IE** for matching pages, skim the best candidates, and present title + one line of context for each so the user can pick.
-
-Before designing, play back in one or two lines what you understood the requirement to be and which source it came from, and ask the user to confirm. If a search finds nothing confident, ask for the text, link, or document instead of guessing. If several sources are given (e.g. a Jira story plus its FDD), treat the FDD as the detailed source and note any conflicts between them.
-
-### 2. Establish the requirement scope
-
-Identify the capability this design covers. If the FDD spans several unrelated capabilities, ask whether to design one now or all of them (one section per capability).
-
-### 3. Check existing customizations in both custom models
-
-Before suggesting a model or deciding anything is "new", look up the standard and custom objects the requirement touches in both IWG custom models under `K:\AosService\PackagesLocalDirectory` (find each model's package via `<Package>\Descriptor\<Model>.xml`):
-
-| Model | Prefix |
+| Rule | Detail |
 |---|---|
-| IWG Application Foundation | `iwg` |
-| ProCust FO | `pro` |
+| Prefix | Every new object name starts with `{Prefix}`. |
+| Object names | PascalCase: `PCWorkerShiftSchedule`. |
+| Method names | camelCase, never prefixed: `calculateCustomerBalance()`. |
+| Variable names | camelCase, descriptive. No Hungarian notation, no single-letter names outside loop counters. |
+| Abbreviations | Only widely known ones (`Id`, `Qty`, `FTE`). |
+| Reserved words | Never use X++ reserved keywords as names. |
+| Descriptive | The name states the purpose of the object. |
 
-For each object, record where it already lives:
+## 2. Object naming
 
-- Extensions already present on the standard objects the requirement touches (e.g. `AxTableExtension\SalesTable.*.xml`, `AxClass\*_Extension.xml`) - note which model folder they sit in.
-- Custom tables/classes/entities with related names or purpose (grep object names and label text for requirement keywords) - note their prefix (`iwg...` or `pro...`) and model.
-- The label file ID each model uses, so new labels go in the existing file.
+| Object type | Pattern | Example |
+|---|---|---|
+| Project | `{Prefix}_[Initials]_[TaskNumber]_[TaskDescription]` | `PC_OL_030_SalesOrderInvoiceDocument` |
+| Table | `{Prefix}[TableName]` | `PCWorkerShiftSchedule` |
+| Field in a new (prefixed) table | `[FieldName]`, no prefix | `EmployeeId`, `WorkDate`, `ShiftType` |
+| Table extension | `[Table].{Model}` | `CustTable.PeopleCert` |
+| Field in a table extension | `{Prefix}[FieldName]` | `PCOnBoarding`, `PCIsSupervisor` |
+| Form | `{Prefix}[FormName]` | `PCWorkerShiftScheduleSetup` |
+| Form extension | `[Form].{Model}` | `HcmPosition.PeopleCert` |
+| Form control bound to a data source | `[DataSourceName]_[FieldName]` | `CustTable_PCComment`, `PCWorkerShiftSchedule_WorkDate` |
+| Form control not bound to a data source | `{Prefix}[ControlName]` | `PCApproveButton` |
+| Data source in a new form/query/view | Same as the table name | `PCWorkerShiftSchedule` |
+| Data source added in a form/query/view extension | `{Prefix}[TableName]` | `PCPurchTable` |
+| Same table added more than once | `{Prefix}[TableName][Reason]`, never a numeric suffix | `PCPurchTableAccountingMemo` |
+| Business logic class | `{Prefix}[ClassName]` | `PCInvoicePosting` |
+| Service class | `{Prefix}[ClassName]Service` | `PCShipmentTrackingService` |
+| Data contract class | `{Prefix}[ClassName]Contract` | `PCShipmentFilterContract` |
+| Controller class | `{Prefix}[ClassName]Controller` | `PCShipmentTrackingController` |
+| Event handler class | `{Prefix}[ObjectName]EventHandler` | `PCSalesTableEventHandler` |
+| Chain-of-command extension class | `[Object]_{Model}_Extension`, or `[Object]_{Model}_[Description]_Extension` when more than one is needed | `HcmPosition_PeopleCert_Extension`, `HcmWorkerV2_PeopleCert_FilterForWorkerPositionAndEmployment_Extension` |
+| Security role | `{Prefix}[Name]Role` | `PCRebateManagerRole` |
+| Security duty | `{Prefix}[Name]Duty` | `PCApproveRebatesDuty` |
+| Security privilege | `{Prefix}[Name]Privilege` | `PCEditRebatesPrivilege` |
+| Menu item | `{Prefix}[ObjectName]` (form, class, report) | `PCWorkerShiftSchedule` |
+| Menu extension | `[Menu].{Model}` | `HRM.PeopleCert` |
+| Label file | Existing `{LabelFile}` file; project-specific only when required: `{LabelFile}_[ProjectDescription]` | `PeopleCert_en` |
 
-Reuse or extend what exists rather than duplicating it. Anything you can't verify gets flagged in the Notes.
+Notes:
+- Standard fields shown on an extension (for example `Person`, `PersonnelNumber` on `CustTable`) keep their names; only new fields get the prefix.
+- Bound control names inherit the prefix from the table or field automatically; do not add it again.
 
-### 4. Suggest the model and prefix, then confirm
+## 3. Boolean fields
 
-Suggest a model **per object**, based on step 3:
+Name the field as a yes/no question, then add the prefix when it is on an extension.
 
-- **Object already exists in ProCust FO** (a `pro`-prefixed object, or an extension already in the ProCust FO folder) → suggest **ProCust FO**, prefix `pro`, for that object and anything that directly extends it. Keeping changes next to the existing customization avoids splitting one piece of logic across two models.
-- **Object already exists in IWG Application Foundation** (an `iwg`-prefixed object or extension there) → suggest **IWG Application Foundation**, prefix `iwg`.
-- **Brand-new object with no related existing customization** → suggest **IWG Application Foundation**, prefix `iwg`.
+| Meaning | Wrong | Right |
+|---|---|---|
+| Record is active | `Active` | `PCIsActive` |
+| Max FTE reached | `MaxFTE` | `PCIsMaxFTE` |
+| User may approve | `Approve` | `PCCanApprove` |
+| Process finished | `Finished` | `PCIsFinished` |
+| Earnings created | `EarningsCreated` | `PCAreEarningsCreated` |
 
-So if every object is new or already `iwg`, the whole design goes to IWG Application Foundation. If some objects are already in ProCust FO, those objects stay in ProCust FO and the rest go to IWG Application Foundation. Show this as a short table (Object | Found in | Suggested model / prefix) so the user can see why.
+## 4. Extensibility and extensions
 
-Then ask the user to confirm or change the suggestion. The user's answer is final - never proceed on the suggestion alone. If the models on disk differ from the two above, list what you found and ask.
+### 4.1 No overlayering
+- Never overlayer standard Microsoft objects. Change standard behaviour only through extensions: `[ExtensionOf(...)]` classes, table/form/EDT/enum extensions, event handlers.
+- No `[Hookable(false)]` / `[Wrappable(false)]` workarounds, no reflection or `DictClass` hacks to reach private members.
 
-Ask for the requirement confirmation (step 1) and model confirmation together in one message where possible, to save the user a round trip.
+### 4.2 Extension objects
+1. Before creating an extension, search `{Model}` for an existing extension of the same object. If one exists, add to it.
+2. Never create a numbered or duplicate extension (`CustTable.PeopleCert1`, `CustTable.PeopleCert2`).
+3. Never extend an object that belongs to `{Model}`. Change the object directly (edit `PCEssAddressWorkflow`, do not create `PCEssAddressWorkflow.PeopleCert`).
+4. New fields on standard tables go through a table extension. For wide tables (`CustTable`, `SalesTable`) consider a separate extension table related 1:1.
 
-### 5. Optional: read the Feature's Fit/Gap
+### 4.3 Chain of command over event handlers
+- Use chain of command to change standard behaviour. Use event handlers only when no wrappable method exists (delegates, data events with no method to wrap).
+- CoC class rules:
+  1. Class is `final` and named per section 2.
+  2. `next` is called unconditionally in every wrapped method; it may be skipped only in methods marked `[Replaceable]`.
+  3. Method signature and default parameter values are unchanged.
+- Event handler rules: methods are `static` and use the correct attribute (`DataEventHandler`, `FormEventHandler`, `FormControlEventHandler`, `PreHandlerFor`, `PostHandlerFor`).
 
-If the user mentions or links an Azure DevOps Feature, read its description for a Fit/Gap analysis (standard vs. custom) and use it to inform step 6. Don't ask for a Feature if none is given - it isn't required.
+## 5. Labels
 
-### 6. Design the solution
+1. Every table, field, EDT, enum, form caption, menu item, help text and user message uses a label. No literal text in properties or code.
+2. Before creating a label, search `{LabelFile}` and the standard label files for one with the same text; reuse it.
+3. New labels go in the `{LabelFile}` label file and have meaningful help text where the property exists.
+4. Messages in code:
 
-1. **Classify each piece** as Extend (standard object), New (custom object), or Already Customized (existing object in the model to reuse/modify). Default to extending the nearest logical existing object over creating new ones. Start from the Fit/Gap classification if one exists.
-2. **Name every object** per the conventions below. Include only artifact types the requirement actually needs.
-3. **Write the technical flow as pseudocode** - numbered plain-language steps naming the real objects, with the hook point stated in words (which class intercepts which standard method, via which pattern).
+```xpp
+// No parameters
+info(SysLabel::labelId2String2(literalStr("@PeopleCert:LabelId"), CompanyInfo::languageId()));
 
-If the FDD already names technical objects, reuse those names.
-
-### 7. Present the design in chat
-
-Use this structure every time so it's easy to review and so `iwg-fo-codegen` can pick it up:
-
+// With parameters (%1, %2 in the label text)
+info(strFmt(SysLabel::labelId2String2(literalStr("@PeopleCert:LabelId"), CompanyInfo::languageId()), parm1, parm2));
 ```
-## Technical Design: [capability]
 
-**Source:** [FDD/Jira title + link, document name, or "requirement text in chat"]
-**Model(s) / prefix:** [model] / [prefix] (list each model used if the design spans both)
-**Metadata path:** K:\AosService\PackagesLocalDirectory
+The same pattern applies to `warning()`, `error()` and `throw error()`.
 
-### Approach
-2-3 sentences.
+## 6. Tables and data model
 
-### AOT Objects
-| Object type | Name | Model | New / Extended / Already customized | Purpose |
+- New tables have a primary key or alternate key, a clustered index, correct table relations (not only EDT relations), and a `DeleteAction` where relevant.
+- Fields use EDTs, not base types. String sizes come from the EDT.
+- `TableGroup`, `CacheLookup`, `SaveDataPerCompany` and `ReplacementKey` are set deliberately.
+- Enum values are appended at the end of extensible enums and never reordered.
+- Use existing standard enums and EDTs before creating new ones.
+- Data entities: staging is correct, keys are unique, `IsPublic` / `PublicEntityName` set only when needed, mapping and virtual-field logic lives in `mapEntityToDataSource` / `postLoad`.
+- Upgrades or data migration: a data upgrade script exists, or the PR notes why none is needed.
 
-### Field-level detail
-Per new or extended table: | Field | EDT / type | Purpose |
+## 7. Forms and UI
 
-### Technical Flow
-1. ... (pseudocode only)
+- Form extensions add controls in a sensible group and respect the form pattern; pattern validation passes.
+- Avoid heavy logic in display methods on grids. Use computed columns or cached display methods (`[SysClientCacheDataMethodAttribute]`).
 
-### Security & labels
-Privileges/duties needed; new labels and the label file they go in.
+## 8. Data access and performance
 
-### Notes & open questions
-DB sync, items to verify in the environment, assumptions, questions for the functional consultant.
-```
+- **Set-based operations:** use `update_recordset`, `insert_recordset`, `delete_from` or `RecordInsertList` instead of row-by-row loops where the logic allows. Check whether `skipDataMethods`, `skipDatabaseLog` or `skipEvents` are needed and justified; without them overridden methods silently force row-by-row processing.
+- No `select` inside a `while select` loop when a join would work.
+- **Existence checks and lookups:**
+  - Use `select firstonly` for single-record lookups.
+  - Use a field list on wide tables; select only the fields needed.
+  - Do not count records just to check whether one exists.
+- `where` clauses match an index. Flag `like` with a leading wildcard and filters on non-indexed fields of large tables.
+- Use `forupdate` only when the record is updated. Use `pessimisticlock` / `optimisticlock` deliberately.
+- Use `crossCompany` only when intended. Handle `changecompany` and `DataAreaId` correctly.
+- Use caching appropriately (`CacheLookup`, `SysGlobalObjectCache`). No unbounded static caches.
 
-Keep it compact: no restating the FDD, no filler rows. End by asking whether anything should be adjusted. Iterate on the design in chat if the user asks for changes.
+## 9. Transactions and error handling
 
-## Handling ambiguity
+- Multi-record writes are wrapped in `ttsbegin` / `ttscommit`, balanced on every code path.
+- No user interaction (`Box`, dialogs) inside a transaction.
+- **Exceptions:**
+  - `catch` specific exceptions.
+  - Retry update conflicts correctly: `Exception::UpdateConflict`, only when `appl.ttsLevel() == 0`, with a capped retry count.
+  - Handle `Exception::Deadlock`.
+  - No swallowed exceptions (empty `catch`, or `catch` with only `info`).
+- Validate in `validateWrite`, `validateField`, `validateDelete` rather than throwing from `insert` / `update` where possible.
+- Error messages use labels with `error()` / `throw error(...)` (section 5).
 
-- Requirement source unclear → ask once for the text, Confluence/Jira link, or document; never guess.
-- Model/prefix → suggest per step 4 (existing ProCust FO objects → ProCust FO / `pro`; everything else → IWG Application Foundation / `iwg`), then always get the user's confirmation.
-- Computer unreachable → design anyway, flag all customization checks as "verify in model".
-- New vs. extend vs. existing unclear → take the conservative option (extend or reuse) and flag it in Notes.
-- Standard object name uncertain → "verify exact name in target environment", never a fabricated name.
-- Scope bigger than one capability → ask whether to design one or all.
+## 10. Security
 
-## What not to do
+- Every new menu item has a privilege (section 2 naming); every privilege belongs to a duty or role. No unsecured objects.
+- No `SysAdmin`-only assumptions, no bypassing security keys.
+- Any `unchecked(Uncheck::XDS)`, `TableSecurityPermission` or `runAs` use is justified in a comment.
+- No hard-coded credentials, connection strings, API keys, tokens, URLs or customer PII in code or in the database. Secrets come from Key Vault or parameters.
+- External calls (HTTP, .NET interop) validate input and set timeouts.
 
-- Don't create, update, or link any Azure DevOps work item, or write to Confluence/Jira.
-- Don't write X++ code anywhere.
-- Don't use or ask for any metadata path other than `K:\AosService\PackagesLocalDirectory`.
-- Don't assume the requirement source or the custom model without the user's confirmation.
-- Don't claim an object is or isn't already customized without checking both model folders.
-- Don't put a new object that extends an existing ProCust FO customization into IWG Application Foundation (or vice versa) without flagging it and getting the user's OK.
-- Don't propose editing standard objects directly - extensions only.
+## 11. Batch, integration and SysOperation
 
-## AOT Naming & Pseudocode Conventions
+- Long-running work uses SysOperation (controller, service, contract) or batch, not a blocking `RunBase` dialog.
+- Use an existing standard batch framework before creating a new job.
+- Batch tasks are idempotent and safe to re-run. Consider bundling or parallel tasks for large volumes.
+- Contracts use `[DataMemberAttribute]` and have sensible defaults.
+- Integrations log errors usefully and never write payloads containing PII to logs.
 
-These follow Microsoft's D365 F&O extension model: custom work sits in its own model (typically USR layer) and standard code is only ever extended, never edited.
+## 12. Code quality
 
-**Nothing here, and nothing in a design, is real X++ code.** Names are identifiers only.
+- Use macros, enums and labels instead of literals.
+- No dead code, commented-out blocks, debug `info()` calls or `breakpoint` statements.
+- Methods are short and focused; no copy-pasted blocks, shared logic extracted.
+- Access modifiers (`public`, `protected`, `internal`, `private`) as narrow as possible.
+- XML doc comments on public methods. Comments explain *why*, not *what*.
+- Best Practice (BP) warnings fixed, or suppressed with a justification.
+- SysTest unit tests for non-trivial logic where the team includes them.
 
-### Model & package structure
+## 13. Projects, path length and PR hygiene
 
-A custom model organizes artifacts by type, one folder per kind (`AxClass`, `AxTable`, `AxTableExtension`, `AxForm`, `AxFormExtension`, `AxDataEntityView`, `AxLabelFile`, `AxEnum`, `AxEdt`, security folders, etc.). An extension file is named after the base object plus the model, e.g. `<BaseTableName>.<Model>.xml`.
+- Project naming per section 2. Every edited object is added to the project (`.rnrproj`).
+- Windows limits a full file path to 260 characters, including all folders. Shorten the project task description or use abbreviations when the path approaches this limit.
+- Branch and PR titles follow the BS / DFO / ENHANCE ticket convention and reference the work item.
+- The PR links a work item; title and description state what changed and why.
+- Only relevant files are included: no unrelated objects, build outputs, `.user` files or local config.
+- Target branch is correct for the release path.
+- Model descriptor changes (new dependencies) are intentional.
 
-### The prefix
+## 14. Reference model
 
-Every new artifact name - tables, classes, fields, EDTs, enums, forms - starts with the prefix of the model it belongs to, confirmed in step 4 (`iwg` for IWG Application Foundation, `pro` for ProCust FO). It's the most important naming decision and applies to everything below. The examples use `iwg`; a ProCust FO object would use `pro` in the same position.
-
-### Artifact type → naming pattern
-
-| Need | AOT artifact | Naming pattern | Example |
-|---|---|---|---|
-| New custom table | Table | `<Prefix><PurposeName>` | `iwgInventOnHandSum` |
-| Add field(s) to a standard table | Table extension | `<BaseTable>.<Model>` file; field `<Prefix><FieldName>` | `SalesTable.IWGApplicationFoundation`, field `iwgApprovalStatus` |
-| New business-logic class | Class | `<Prefix><PurposeName>` | `iwgAutoPostJournalService` |
-| Extend a standard method (Chain of Command) | Class, extension-of pattern | `<Prefix><BaseClassOrArea>_Extension` | `iwgBankChequePrint_Extension` |
-| React to a standard delegate/event | Class, event handler | `<Prefix><Purpose>EventHandler` | `iwgWHSShipmentEventHandler` |
-| New or changed screen | Form / form extension | `<FormName>.<Model>` for an extension | `LedgerJournalTransDaily.IWGApplicationFoundation` |
-| Integration / OData / DMF | Data entity (+ staging table) | `<Prefix><EntityName>`, staging suffixed `Staging` | `iwgInventOnHandSumStaging` |
-| New enum | Enum | `<Prefix><EnumName>` | |
-| New extended data type | EDT | `<Prefix><EdtName>` | |
-| New UI string | Label in the model's label file | `@<LabelFileId>:<LabelId>` | `@iwg:SomeLabel` |
-| New security surface | Role/duty/privilege | `<Prefix><Name>` | |
-| Outbound event integration | Business event class | `<Prefix><EventName>BusinessEvent` | `iwgTransportationTenderBusinessEvent` |
-| Singleton parameters table | Table with static lookup | `<Prefix>Parameters`, deletion blocked | `iwgIntegrationParameters` |
-
-### Extension patterns (prose, not code)
-
-- **Chain of Command** - a final extension class intercepts a standard method; may pre-validate, always calls through to the standard logic, may post-process. Additive, never a replacement.
-- **Event handlers** - a static handler method subscribes to a standard delegate; custom logic runs alongside the standard behavior.
-- **Business events** - a custom class extends the business-events base and registers against an event so external subscribers are notified.
-- **Data entities** - the DMF/OData surface; back with a staging table when a separate landing zone is needed.
-- **Parameters tables** - singleton; deletion blocked; accessed via a static lookup.
-
-### Pseudocode rules for the Technical Flow
-
-- Name real classes/methods/fields in backticks, as identifiers.
-- State the hook point in words (which class, which standard method or delegate, which pattern).
-- Describe what happens and in what order - not how to code it.
-
-**Example** (Chain of Command):
-
-1. `iwgSalesConfirmFormLetter_Extension` intercepts `SalesFormLetter.updateNow` via Chain of Command.
-2. Before the standard logic: validate that [condition]; block or flag the confirmation if it fails.
-3. Let the standard `updateNow` logic run.
-4. After the standard logic: call `iwgComplianceCheck.run` with the sales record ID to [log/notify as the requirement needs].
-
-### Notes worth including in a design
-
-- New or changed tables need a database sync.
-- Extensions are additive - never edit standard objects.
-- A build plus best-practice checks is expected before the work counts as done.
+When a case is not covered above, inspect `C:\Users\ognjl\.claude\references\models\IWG.7z` for precedent. Rules in this file take precedence over the reference model.
